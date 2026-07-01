@@ -544,7 +544,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   productDefinition: {fileID: 11400000, guid: 751714b9a99e4860a92e991d6d9e4efa, type: 2}
+  browseProducts:
+  - {fileID: 11400000, guid: 751714b9a99e4860a92e991d6d9e4efa, type: 2}
+  - {fileID: 11400000, guid: 89806e6201db4338ad1447df2c2760b9, type: 2}
+  - {fileID: 11400000, guid: 43daf4a05c3a4b3c844959a3ecd36915, type: 2}
   headerText: Find Your Fit
+  subHeaderText: Select a product on the left, then start fitting from the detail panel.
   startFittingButtonText: "AR \uD53C\uD305 \uC2DC\uC791"
   panelRect:
     serializedVersion: 2
@@ -737,6 +742,8 @@ MonoBehaviour:
   cartResultScreen: {fileID: 910000030}
   productBrowsePanel: {fileID: 910000012}
   fallbackProduct: {fileID: 11400000, guid: 751714b9a99e4860a92e991d6d9e4efa, type: 2}
+  manualUpperBodyAnchor: {fileID: 0}
+  upperBodyGuideOverlay: {fileID: 0}
   fittingPanelRect:
     serializedVersion: 2
     x: 500

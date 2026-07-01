@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29c4b488cdcd41fdb9a5ca8b222490c4, type: 3}
+  m_Name: SO_MinimalNecklace
+  m_EditorClassIdentifier: 
+  productId: minimal-necklace-001
+  productName: Minimal Chain Necklace
+  priceText: $59
+  representativeImage: {fileID: 0}
+  supportedSizes:
+  - 40 cm
+  - 45 cm
+  - 50 cm
+  optionGroupLabel: Length
+  sizeOptions:
+  - optionId: necklace-40
+    displayLabel: 40 cm
+    fitNote: Sits close to the base of the neck like a choker
+    specItems:
+    - label: Chain Length
+      value: 40 cm
+    - label: Drop Position
+      value: Base of neck
+    - label: Chain Width
+      value: 2 mm
+  - optionId: necklace-45
+    displayLabel: 45 cm
+    fitNote: Classic collarbone-length chain for daily styling
+    specItems:
+    - label: Chain Length
+      value: 45 cm
+    - label: Drop Position
+      value: Collarbone
+    - label: Chain Width
+      value: 2 mm
+  - optionId: necklace-50
+    displayLabel: 50 cm
+    fitNote: Slightly longer line that falls just below the collarbone
+    specItems:
+    - label: Chain Length
+      value: 50 cm
+    - label: Drop Position
+      value: Upper chest
+    - label: Chain Width
+      value: 2 mm
+  previewImageFileName: front-1.jpg
+  overlayPrefab: {fileID: 0}
+  overlaySprite: {fileID: 0}

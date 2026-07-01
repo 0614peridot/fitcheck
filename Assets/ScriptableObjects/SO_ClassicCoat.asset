@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29c4b488cdcd41fdb9a5ca8b222490c4, type: 3}
+  m_Name: SO_ClassicCoat
+  m_EditorClassIdentifier: 
+  productId: classic-coat-001
+  productName: Classic Single Coat
+  priceText: $149
+  representativeImage: {fileID: 0}
+  supportedSizes:
+  - S
+  - M
+  - L
+  optionGroupLabel: Size
+  sizeOptions:
+  - optionId: coat-s
+    displayLabel: S
+    fitNote: Neat tailored fit over a light inner layer
+    specItems:
+    - label: Chest Width
+      value: 54 cm
+    - label: Body Length
+      value: 92 cm
+    - label: Shoulder Width
+      value: 45 cm
+    - label: Sleeve Length
+      value: 61 cm
+  - optionId: coat-m
+    displayLabel: M
+    fitNote: Standard everyday coat fit with moderate layering room
+    specItems:
+    - label: Chest Width
+      value: 57 cm
+    - label: Body Length
+      value: 95 cm
+    - label: Shoulder Width
+      value: 47 cm
+    - label: Sleeve Length
+      value: 62.5 cm
+  - optionId: coat-l
+    displayLabel: L
+    fitNote: Roomier fit that suits thicker knits underneath
+    specItems:
+    - label: Chest Width
+      value: 60 cm
+    - label: Body Length
+      value: 98 cm
+    - label: Shoulder Width
+      value: 49 cm
+    - label: Sleeve Length
+      value: 64 cm
+  previewImageFileName: front-1.jpg
+  overlayPrefab: {fileID: 0}
+  overlaySprite: {fileID: 0}

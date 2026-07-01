@@ -20,5 +20,44 @@ MonoBehaviour:
   - S
   - M
   - L
+  optionGroupLabel: Size
+  sizeOptions:
+  - optionId: tshirt-s
+    displayLabel: S
+    fitNote: Slim on broader shoulders, standard on smaller frames
+    specItems:
+    - label: Chest Width
+      value: 50 cm
+    - label: Body Length
+      value: 67 cm
+    - label: Shoulder Width
+      value: 43 cm
+    - label: Sleeve Length
+      value: 20 cm
+  - optionId: tshirt-m
+    displayLabel: M
+    fitNote: Balanced regular fit for everyday wear
+    specItems:
+    - label: Chest Width
+      value: 53 cm
+    - label: Body Length
+      value: 70 cm
+    - label: Shoulder Width
+      value: 45 cm
+    - label: Sleeve Length
+      value: 21 cm
+  - optionId: tshirt-l
+    displayLabel: L
+    fitNote: Relaxed fit with extra room through chest and hem
+    specItems:
+    - label: Chest Width
+      value: 56 cm
+    - label: Body Length
+      value: 73 cm
+    - label: Shoulder Width
+      value: 47 cm
+    - label: Sleeve Length
+      value: 22 cm
+  previewImageFileName: front-1.jpg
   overlayPrefab: {fileID: 0}
   overlaySprite: {fileID: 0}
