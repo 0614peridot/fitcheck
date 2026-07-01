@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using FitCheck.Data;
 using UnityEngine;
@@ -21,17 +23,18 @@ namespace FitCheck.UI
         [SerializeField] private Color imagePlaceholderColor = new Color(0.79f, 0.82f, 0.81f, 1f);
         [SerializeField] private Color listItemColor = new Color(0.93f, 0.91f, 0.87f, 1f);
         [SerializeField] private Color listItemSelectedColor = new Color(0.17f, 0.41f, 0.35f, 1f);
+        [SerializeField] private string assetPreviewFolder = "Assets/Images/Clothes";
+        [SerializeField] private string legacyPreviewFolder = "Images/Clothes";
 
         private readonly List<ProductDefinition> resolvedProducts = new List<ProductDefinition>();
         private readonly List<ProductListItemView> productListItems = new List<ProductListItemView>();
         private readonly List<Button> sizeOptionButtons = new List<Button>();
         private readonly List<Text> sizeOptionButtonLabels = new List<Text>();
-        private readonly List<Text> specLineLabels = new List<Text>();
+        private readonly Dictionary<string, Sprite> runtimePreviewSprites = new Dictionary<string, Sprite>();
 
         private string cachedName = "No Product";
         private string cachedPrice = "-";
         private string cachedSizes = "No sizes";
-        private string cachedStatus = "Assign products to browse or connect a product source.";
         private string cachedOptionGroupLabel = "Size";
         private string cachedFitNote = "Select an option to see the spec details.";
         private int selectedSizeOptionIndex;
@@ -39,11 +42,9 @@ namespace FitCheck.UI
         private bool uiBuilt;
         private Text headerLabel;
         private Text subHeaderLabel;
-        private Text statusLabel;
         private Text nameLabel;
         private Text priceLabel;
         private Text sizesLabel;
-        private Text detailTitleLabel;
         private Text leftPanelTitleLabel;
         private Text emptyListLabel;
         private Text optionGroupLabel;
@@ -75,6 +76,26 @@ namespace FitCheck.UI
         private void OnValidate()
         {
             RefreshFromData();
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var sprite in runtimePreviewSprites.Values)
+            {
+                if (sprite == null)
+                {
+                    continue;
+                }
+
+                var texture = sprite.texture;
+                Destroy(sprite);
+                if (texture != null)
+                {
+                    Destroy(texture);
+                }
+            }
+
+            runtimePreviewSprites.Clear();
         }
 
         public void SetProduct(ProductDefinition definition)
@@ -112,7 +133,6 @@ namespace FitCheck.UI
                 cachedName = "No Product";
                 cachedPrice = "-";
                 cachedSizes = "No sizes";
-                cachedStatus = "No product is selected yet. Choose an item from the left panel.";
                 cachedOptionGroupLabel = "Size";
                 cachedFitNote = "Select an option to see the spec details.";
                 selectedSizeOptionIndex = 0;
@@ -128,7 +148,7 @@ namespace FitCheck.UI
 
                 var supportedSizes = productDefinition.SupportedSizes;
                 var validSizes = supportedSizes == null
-                    ? new string[0]
+                    ? Array.Empty<string>()
                     : supportedSizes.Where(size => !string.IsNullOrWhiteSpace(size)).ToArray();
 
                 cachedSizes = validSizes.Length > 0
@@ -151,8 +171,6 @@ namespace FitCheck.UI
                     selectedSizeOptionIndex = 0;
                     cachedFitNote = "Detailed spec data has not been added for this product yet.";
                 }
-
-                cachedStatus = $"Ready to preview {cachedName}. Review the details and continue to fitting.";
             }
 
             if (!uiBuilt)
@@ -170,19 +188,9 @@ namespace FitCheck.UI
                 subHeaderLabel.text = subHeaderText;
             }
 
-            if (statusLabel != null)
-            {
-                statusLabel.text = cachedStatus;
-            }
-
             if (nameLabel != null)
             {
                 nameLabel.text = cachedName;
-            }
-
-            if (detailTitleLabel != null)
-            {
-                detailTitleLabel.text = productDefinition != null ? "Selected Product" : "Product Detail";
             }
 
             if (priceLabel != null)
@@ -221,27 +229,7 @@ namespace FitCheck.UI
                 }
             }
 
-            if (productImage != null)
-            {
-                if (productDefinition != null && productDefinition.RepresentativeImage != null)
-                {
-                    productImage.sprite = productDefinition.RepresentativeImage;
-                    productImage.color = Color.white;
-                    productImage.preserveAspect = true;
-                }
-                else
-                {
-                    productImage.sprite = null;
-                    productImage.color = imagePlaceholderColor;
-                }
-            }
-
-            if (placeholderLabel != null)
-            {
-                placeholderLabel.text = productDefinition == null ? "Select a Product" : "Image Preview";
-                placeholderLabel.gameObject.SetActive(productDefinition == null || productDefinition.RepresentativeImage == null);
-            }
-
+            RefreshProductImage();
             RebuildProductListUi();
             RebuildSizeOptionUi();
             RefreshSpecDetailsUi();
@@ -272,6 +260,112 @@ namespace FitCheck.UI
             resolvedProducts.Add(definition);
         }
 
+        private void RefreshProductImage()
+        {
+            if (productImage == null)
+            {
+                return;
+            }
+
+            var sprite = ResolveRepresentativeSprite(productDefinition);
+            productImage.sprite = sprite;
+            productImage.preserveAspect = true;
+            productImage.color = sprite != null ? Color.white : imagePlaceholderColor;
+
+            if (placeholderLabel != null)
+            {
+                placeholderLabel.text = productDefinition == null ? "Select a Product" : "Preview unavailable";
+                placeholderLabel.gameObject.SetActive(sprite == null);
+            }
+        }
+
+        private Sprite ResolveRepresentativeSprite(ProductDefinition definition)
+        {
+            if (definition == null)
+            {
+                return null;
+            }
+
+            if (definition.RepresentativeImage != null)
+            {
+                return definition.RepresentativeImage;
+            }
+
+            var fileName = definition.PreviewImageFileName;
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return null;
+            }
+
+            if (runtimePreviewSprites.TryGetValue(fileName, out var cachedSprite))
+            {
+                return cachedSprite;
+            }
+
+            if (!TryResolvePreviewImagePath(fileName, out var fullPath))
+            {
+                return null;
+            }
+
+            try
+            {
+                var imageBytes = File.ReadAllBytes(fullPath);
+                if (imageBytes == null || imageBytes.Length == 0)
+                {
+                    return null;
+                }
+
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                texture.name = $"BrowsePreview_{Path.GetFileNameWithoutExtension(fullPath)}";
+                if (!texture.LoadImage(imageBytes, false))
+                {
+                    Destroy(texture);
+                    return null;
+                }
+
+                var sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+                sprite.name = texture.name;
+                runtimePreviewSprites[fileName] = sprite;
+                return sprite;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private bool TryResolvePreviewImagePath(string imageFileName, out string resolvedPath)
+        {
+            foreach (var candidatePath in EnumeratePreviewImageCandidatePaths(imageFileName))
+            {
+                if (string.IsNullOrWhiteSpace(candidatePath))
+                {
+                    continue;
+                }
+
+                if (File.Exists(candidatePath))
+                {
+                    resolvedPath = candidatePath;
+                    return true;
+                }
+            }
+
+            resolvedPath = string.Empty;
+            return false;
+        }
+
+        private IEnumerable<string> EnumeratePreviewImageCandidatePaths(string imageFileName)
+        {
+            var projectRoot = ResolveProjectRootPath();
+            var normalizedFileName = imageFileName.Trim();
+
+            yield return Path.IsPathRooted(normalizedFileName) ? normalizedFileName : null;
+            yield return Path.Combine(Application.streamingAssetsPath, normalizedFileName);
+            yield return CombineProjectRelative(projectRoot, normalizedFileName);
+            yield return CombineProjectRelative(projectRoot, assetPreviewFolder, normalizedFileName);
+            yield return CombineProjectRelative(projectRoot, legacyPreviewFolder, normalizedFileName);
+        }
+
         private void RebuildProductListUi()
         {
             if (listContentRoot == null)
@@ -299,7 +393,7 @@ namespace FitCheck.UI
         private ProductListItemView CreateProductListItem(ProductDefinition definition)
         {
             var created = CreateUiObject(GetSafeProductName(definition), listContentRoot);
-            created.gameObject.AddComponent<LayoutElement>().preferredHeight = 112f;
+            AddLayoutElement(created.gameObject, 112f);
 
             var itemImage = created.gameObject.AddComponent<Image>();
             itemImage.color = listItemColor;
@@ -471,25 +565,27 @@ namespace FitCheck.UI
             listScrollRoot.anchorMax = new Vector2(1f, 1f);
             listScrollRoot.offsetMin = new Vector2(18f, 18f);
             listScrollRoot.offsetMax = new Vector2(-18f, -92f);
-            AddImage(listScrollRoot, new Color(1f, 1f, 1f, 0.06f));
+            var listScrollBackground = AddImage(listScrollRoot, new Color(1f, 1f, 1f, 0.06f));
+            listScrollBackground.raycastTarget = true;
 
-            var scrollRect = listScrollRoot.gameObject.AddComponent<ScrollRect>();
-            scrollRect.horizontal = false;
-            scrollRect.vertical = true;
-            scrollRect.scrollSensitivity = 32f;
-            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            var listScrollRect = listScrollRoot.gameObject.AddComponent<ScrollRect>();
+            listScrollRect.horizontal = false;
+            listScrollRect.vertical = true;
+            listScrollRect.scrollSensitivity = 32f;
+            listScrollRect.movementType = ScrollRect.MovementType.Clamped;
 
-            var viewport = CreateUiObject("Viewport", listScrollRoot).rectTransform;
-            Stretch(viewport);
-            AddImage(viewport, new Color(1f, 1f, 1f, 0.01f));
-            viewport.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            var listViewport = CreateUiObject("Viewport", listScrollRoot).rectTransform;
+            Stretch(listViewport);
+            var listViewportImage = AddImage(listViewport, new Color(1f, 1f, 1f, 0.01f));
+            listViewportImage.raycastTarget = true;
+            listViewport.gameObject.AddComponent<Mask>().showMaskGraphic = false;
 
-            listContentRoot = CreateUiObject("ListContent", viewport).rectTransform;
+            listContentRoot = CreateUiObject("ListContent", listViewport).rectTransform;
             listContentRoot.anchorMin = new Vector2(0f, 1f);
             listContentRoot.anchorMax = new Vector2(1f, 1f);
             listContentRoot.pivot = new Vector2(0.5f, 1f);
-            listContentRoot.offsetMin = new Vector2(0f, 0f);
-            listContentRoot.offsetMax = new Vector2(0f, 0f);
+            listContentRoot.offsetMin = Vector2.zero;
+            listContentRoot.offsetMax = Vector2.zero;
 
             var listLayout = listContentRoot.gameObject.AddComponent<VerticalLayoutGroup>();
             listLayout.padding = new RectOffset(0, 0, 0, 8);
@@ -504,8 +600,8 @@ namespace FitCheck.UI
             listFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             listFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            scrollRect.viewport = viewport;
-            scrollRect.content = listContentRoot;
+            listScrollRect.viewport = listViewport;
+            listScrollRect.content = listContentRoot;
 
             emptyListLabel = CreateText("EmptyList", listScrollRoot, "Add ProductDefinition assets to Browse Products.", 16, FontStyle.Normal, mutedColor, TextAnchor.MiddleCenter);
             StretchWithPadding(emptyListLabel.rectTransform, 24f, 24f, 24f, 24f);
@@ -517,109 +613,121 @@ namespace FitCheck.UI
             rightPanel.offsetMax = Vector2.zero;
             AddImage(rightPanel, surfaceColor);
 
-            detailTitleLabel = CreateText("DetailTitle", rightPanel, "Selected Product", 24, FontStyle.Bold, accentColor, TextAnchor.UpperLeft);
-            detailTitleLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            detailTitleLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            detailTitleLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            detailTitleLabel.rectTransform.offsetMin = new Vector2(24f, -46f);
-            detailTitleLabel.rectTransform.offsetMax = new Vector2(-24f, -12f);
+            var rightFooter = CreateUiObject("RightFooter", rightPanel).rectTransform;
+            rightFooter.anchorMin = new Vector2(0f, 0f);
+            rightFooter.anchorMax = new Vector2(1f, 0f);
+            rightFooter.pivot = new Vector2(0.5f, 0f);
+            rightFooter.sizeDelta = new Vector2(0f, 92f);
+            rightFooter.anchoredPosition = Vector2.zero;
+            AddImage(rightFooter, new Color(1f, 1f, 1f, 0.35f));
 
-            statusLabel = CreateText("StatusText", rightPanel, cachedStatus, 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-            statusLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-            statusLabel.verticalOverflow = VerticalWrapMode.Overflow;
-            statusLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            statusLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            statusLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            statusLabel.rectTransform.offsetMin = new Vector2(24f, -88f);
-            statusLabel.rectTransform.offsetMax = new Vector2(-24f, -48f);
+            startButton = CreateButton("StartFittingButton", rightFooter, startFittingButtonText, new Color(0.17f, 0.41f, 0.35f, 1f), Color.white);
+            var startButtonRect = startButton.GetComponent<RectTransform>();
+            startButtonRect.anchorMin = new Vector2(0f, 0f);
+            startButtonRect.anchorMax = new Vector2(1f, 1f);
+            startButtonRect.offsetMin = new Vector2(24f, 18f);
+            startButtonRect.offsetMax = new Vector2(-24f, -18f);
+            startButton.onClick.AddListener(OnStartFittingClicked);
 
-            var imageFrame = CreateUiObject("ImageFrame", rightPanel).rectTransform;
-            imageFrame.anchorMin = new Vector2(0f, 1f);
-            imageFrame.anchorMax = new Vector2(1f, 1f);
-            imageFrame.pivot = new Vector2(0.5f, 1f);
-            imageFrame.offsetMin = new Vector2(24f, -380f);
-            imageFrame.offsetMax = new Vector2(-24f, -120f);
+            var detailScrollRoot = CreateUiObject("DetailScrollRoot", rightPanel).rectTransform;
+            detailScrollRoot.anchorMin = new Vector2(0f, 0f);
+            detailScrollRoot.anchorMax = new Vector2(1f, 1f);
+            detailScrollRoot.offsetMin = new Vector2(18f, 102f);
+            detailScrollRoot.offsetMax = new Vector2(-18f, -18f);
+            var detailScrollBackground = AddImage(detailScrollRoot, new Color(1f, 1f, 1f, 0.12f));
+            detailScrollBackground.raycastTarget = true;
+
+            var detailScrollRect = detailScrollRoot.gameObject.AddComponent<ScrollRect>();
+            detailScrollRect.horizontal = false;
+            detailScrollRect.vertical = true;
+            detailScrollRect.scrollSensitivity = 28f;
+            detailScrollRect.movementType = ScrollRect.MovementType.Clamped;
+
+            var detailViewport = CreateUiObject("DetailViewport", detailScrollRoot).rectTransform;
+            Stretch(detailViewport);
+            var detailViewportImage = AddImage(detailViewport, new Color(1f, 1f, 1f, 0.01f));
+            detailViewportImage.raycastTarget = true;
+            detailViewport.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+
+            var detailContentRoot = CreateUiObject("DetailContent", detailViewport).rectTransform;
+            detailContentRoot.anchorMin = new Vector2(0f, 1f);
+            detailContentRoot.anchorMax = new Vector2(1f, 1f);
+            detailContentRoot.pivot = new Vector2(0.5f, 1f);
+            detailContentRoot.offsetMin = Vector2.zero;
+            detailContentRoot.offsetMax = Vector2.zero;
+
+            var detailLayout = detailContentRoot.gameObject.AddComponent<VerticalLayoutGroup>();
+            detailLayout.padding = new RectOffset(18, 18, 18, 18);
+            detailLayout.spacing = 14f;
+            detailLayout.childAlignment = TextAnchor.UpperCenter;
+            detailLayout.childControlWidth = true;
+            detailLayout.childControlHeight = false;
+            detailLayout.childForceExpandWidth = true;
+            detailLayout.childForceExpandHeight = false;
+
+            var detailFitter = detailContentRoot.gameObject.AddComponent<ContentSizeFitter>();
+            detailFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            detailFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            detailScrollRect.viewport = detailViewport;
+            detailScrollRect.content = detailContentRoot;
+
+            var imageFrame = CreateUiObject("ImageFrame", detailContentRoot).rectTransform;
+            AddLayoutElement(imageFrame.gameObject, 320f);
             AddImage(imageFrame, new Color(0.93f, 0.94f, 0.92f, 1f));
 
             productImage = AddImage(CreateUiObject("ProductImage", imageFrame).rectTransform, imagePlaceholderColor);
             StretchWithPadding(productImage.rectTransform, 16f, 16f, 16f, 16f);
+            productImage.preserveAspect = true;
 
-            placeholderLabel = CreateText("ImagePlaceholderText", productImage.rectTransform, "Image Preview", 18, FontStyle.Bold, mutedColor, TextAnchor.MiddleCenter);
+            placeholderLabel = CreateText("ImagePlaceholderText", productImage.rectTransform, "Preview unavailable", 18, FontStyle.Bold, mutedColor, TextAnchor.MiddleCenter);
             Stretch(placeholderLabel.rectTransform);
 
-            nameLabel = CreateText("ProductNameText", rightPanel, cachedName, 30, FontStyle.Bold, accentColor, TextAnchor.UpperLeft);
-            nameLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            nameLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            nameLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            nameLabel.rectTransform.offsetMin = new Vector2(24f, -432f);
-            nameLabel.rectTransform.offsetMax = new Vector2(-24f, -392f);
+            nameLabel = CreateText("ProductNameText", detailContentRoot, cachedName, 30, FontStyle.Bold, accentColor, TextAnchor.UpperLeft);
+            AddLayoutElement(nameLabel.gameObject, 40f);
 
-            priceLabel = CreateText("PriceText", rightPanel, cachedPrice, 22, FontStyle.Bold, new Color(0.56f, 0.27f, 0.18f, 1f), TextAnchor.UpperLeft);
-            priceLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            priceLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            priceLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            priceLabel.rectTransform.offsetMin = new Vector2(24f, -470f);
-            priceLabel.rectTransform.offsetMax = new Vector2(-24f, -438f);
+            priceLabel = CreateText("PriceText", detailContentRoot, cachedPrice, 22, FontStyle.Bold, new Color(0.56f, 0.27f, 0.18f, 1f), TextAnchor.UpperLeft);
+            AddLayoutElement(priceLabel.gameObject, 30f);
 
-            var sizeCaption = CreateText("SizeCaptionText", rightPanel, "Available Sizes", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-            sizeCaption.rectTransform.anchorMin = new Vector2(0f, 1f);
-            sizeCaption.rectTransform.anchorMax = new Vector2(1f, 1f);
-            sizeCaption.rectTransform.pivot = new Vector2(0.5f, 1f);
-            sizeCaption.rectTransform.offsetMin = new Vector2(24f, -510f);
-            sizeCaption.rectTransform.offsetMax = new Vector2(-24f, -488f);
+            var sizeCaption = CreateText("SizeCaptionText", detailContentRoot, "Available Sizes", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
+            AddLayoutElement(sizeCaption.gameObject, 22f);
 
-            sizesLabel = CreateText("SizesText", rightPanel, cachedSizes, 22, FontStyle.Bold, accentColor, TextAnchor.UpperLeft);
-            sizesLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            sizesLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            sizesLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            sizesLabel.rectTransform.offsetMin = new Vector2(24f, -544f);
-            sizesLabel.rectTransform.offsetMax = new Vector2(-24f, -514f);
+            sizesLabel = CreateText("SizesText", detailContentRoot, cachedSizes, 22, FontStyle.Bold, accentColor, TextAnchor.UpperLeft);
+            AddLayoutElement(sizesLabel.gameObject, 30f);
 
-            optionGroupLabel = CreateText("OptionGroupLabel", rightPanel, "Size Options", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-            optionGroupLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            optionGroupLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            optionGroupLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            optionGroupLabel.rectTransform.offsetMin = new Vector2(24f, -584f);
-            optionGroupLabel.rectTransform.offsetMax = new Vector2(-24f, -560f);
+            optionGroupLabel = CreateText("OptionGroupLabel", detailContentRoot, "Size Options", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
+            AddLayoutElement(optionGroupLabel.gameObject, 22f);
 
-            sizeOptionButtonsRoot = CreateUiObject("SizeOptionButtonsRoot", rightPanel).rectTransform;
-            sizeOptionButtonsRoot.anchorMin = new Vector2(0f, 1f);
-            sizeOptionButtonsRoot.anchorMax = new Vector2(1f, 1f);
-            sizeOptionButtonsRoot.pivot = new Vector2(0.5f, 1f);
-            sizeOptionButtonsRoot.offsetMin = new Vector2(24f, -642f);
-            sizeOptionButtonsRoot.offsetMax = new Vector2(-24f, -596f);
+            sizeOptionButtonsRoot = CreateUiObject("SizeOptionButtonsRoot", detailContentRoot).rectTransform;
+            AddLayoutElement(sizeOptionButtonsRoot.gameObject, 50f);
+            var optionLayout = sizeOptionButtonsRoot.gameObject.AddComponent<HorizontalLayoutGroup>();
+            optionLayout.spacing = 12f;
+            optionLayout.childAlignment = TextAnchor.MiddleLeft;
+            optionLayout.childControlWidth = true;
+            optionLayout.childControlHeight = true;
+            optionLayout.childForceExpandWidth = true;
+            optionLayout.childForceExpandHeight = false;
 
-            fitNoteLabel = CreateText("FitNoteLabel", rightPanel, cachedFitNote, 14, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
+            fitNoteLabel = CreateText("FitNoteLabel", detailContentRoot, cachedFitNote, 14, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
             fitNoteLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
             fitNoteLabel.verticalOverflow = VerticalWrapMode.Overflow;
-            fitNoteLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
-            fitNoteLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            fitNoteLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            fitNoteLabel.rectTransform.offsetMin = new Vector2(24f, -692f);
-            fitNoteLabel.rectTransform.offsetMax = new Vector2(-24f, -646f);
+            AddLayoutElement(fitNoteLabel.gameObject, 56f);
 
-            var specTitle = CreateText("SpecTitle", rightPanel, "Specs", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-            specTitle.rectTransform.anchorMin = new Vector2(0f, 1f);
-            specTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
-            specTitle.rectTransform.pivot = new Vector2(0.5f, 1f);
-            specTitle.rectTransform.offsetMin = new Vector2(24f, -726f);
-            specTitle.rectTransform.offsetMax = new Vector2(-24f, -704f);
+            var specTitle = CreateText("SpecTitle", detailContentRoot, "Specs", 15, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
+            AddLayoutElement(specTitle.gameObject, 22f);
 
-            specContentRoot = CreateUiObject("SpecContentRoot", rightPanel).rectTransform;
-            specContentRoot.anchorMin = new Vector2(0f, 1f);
-            specContentRoot.anchorMax = new Vector2(1f, 1f);
-            specContentRoot.pivot = new Vector2(0.5f, 1f);
-            specContentRoot.offsetMin = new Vector2(24f, -860f);
-            specContentRoot.offsetMax = new Vector2(-24f, -732f);
+            specContentRoot = CreateUiObject("SpecContentRoot", detailContentRoot).rectTransform;
+            var specLayout = specContentRoot.gameObject.AddComponent<VerticalLayoutGroup>();
+            specLayout.spacing = 8f;
+            specLayout.childAlignment = TextAnchor.UpperLeft;
+            specLayout.childControlWidth = true;
+            specLayout.childControlHeight = false;
+            specLayout.childForceExpandWidth = true;
+            specLayout.childForceExpandHeight = false;
 
-            startButton = CreateButton("StartFittingButton", rightPanel, startFittingButtonText, new Color(0.17f, 0.41f, 0.35f, 1f), Color.white);
-            var startButtonRect = startButton.GetComponent<RectTransform>();
-            startButtonRect.anchorMin = new Vector2(0f, 0f);
-            startButtonRect.anchorMax = new Vector2(1f, 0f);
-            startButtonRect.pivot = new Vector2(0.5f, 0f);
-            startButtonRect.offsetMin = new Vector2(24f, 24f);
-            startButtonRect.offsetMax = new Vector2(-24f, 88f);
-            startButton.onClick.AddListener(OnStartFittingClicked);
+            var specFitter = specContentRoot.gameObject.AddComponent<ContentSizeFitter>();
+            specFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            specFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             uiBuilt = true;
         }
@@ -641,9 +749,6 @@ namespace FitCheck.UI
                 return;
             }
 
-            var buttonWidth = (sizeOptionButtonsRoot.rect.width - ((sizeOptions.Length - 1) * 12f)) / Mathf.Max(sizeOptions.Length, 1);
-            var width = buttonWidth > 60f ? buttonWidth : 100f;
-
             for (var index = 0; index < sizeOptions.Length; index++)
             {
                 var option = sizeOptions[index];
@@ -654,12 +759,7 @@ namespace FitCheck.UI
                     index == selectedSizeOptionIndex ? listItemSelectedColor : listItemColor,
                     index == selectedSizeOptionIndex ? Color.white : accentColor);
 
-                var buttonRect = button.GetComponent<RectTransform>();
-                buttonRect.anchorMin = new Vector2(0f, 0.5f);
-                buttonRect.anchorMax = new Vector2(0f, 0.5f);
-                buttonRect.pivot = new Vector2(0f, 0.5f);
-                buttonRect.sizeDelta = new Vector2(width, 42f);
-                buttonRect.anchoredPosition = new Vector2(index * (width + 12f), 0f);
+                AddLayoutElement(button.gameObject, 42f, 96f, 1f);
 
                 var capturedIndex = index;
                 button.onClick.AddListener(() => OnSizeOptionSelected(capturedIndex));
@@ -702,14 +802,12 @@ namespace FitCheck.UI
             }
 
             ClearChildren(specContentRoot);
-            specLineLabels.Clear();
 
             var sizeOptions = productDefinition != null ? productDefinition.SizeOptions : null;
             if (sizeOptions == null || sizeOptions.Length == 0)
             {
                 var emptyText = CreateText("SpecEmpty", specContentRoot, "No detailed spec data yet.", 14, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-                Stretch(emptyText.rectTransform);
-                specLineLabels.Add(emptyText);
+                AddLayoutElement(emptyText.gameObject, 22f);
                 return;
             }
 
@@ -718,8 +816,7 @@ namespace FitCheck.UI
             if (specItems == null || specItems.Length == 0)
             {
                 var emptyText = CreateText("SpecEmpty", specContentRoot, "No detailed spec data yet.", 14, FontStyle.Normal, mutedColor, TextAnchor.UpperLeft);
-                Stretch(emptyText.rectTransform);
-                specLineLabels.Add(emptyText);
+                AddLayoutElement(emptyText.gameObject, 22f);
                 return;
             }
 
@@ -734,12 +831,7 @@ namespace FitCheck.UI
                     FontStyle.Normal,
                     accentColor,
                     TextAnchor.UpperLeft);
-                line.rectTransform.anchorMin = new Vector2(0f, 1f);
-                line.rectTransform.anchorMax = new Vector2(1f, 1f);
-                line.rectTransform.pivot = new Vector2(0.5f, 1f);
-                line.rectTransform.offsetMin = new Vector2(0f, -((index + 1) * 24f));
-                line.rectTransform.offsetMax = new Vector2(0f, -(index * 24f));
-                specLineLabels.Add(line);
+                AddLayoutElement(line.gameObject, 22f);
             }
         }
 
@@ -799,7 +891,7 @@ namespace FitCheck.UI
                 return;
             }
 
-            var inputSystemModuleType = System.Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
+            var inputSystemModuleType = Type.GetType("UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem");
             if (inputSystemModuleType != null)
             {
                 eventSystemObject.AddComponent(inputSystemModuleType);
@@ -828,11 +920,62 @@ namespace FitCheck.UI
 
             var price = string.IsNullOrWhiteSpace(definition.PriceText) ? "-" : definition.PriceText;
             var sizes = definition.SupportedSizes == null
-                ? new string[0]
+                ? Array.Empty<string>()
                 : definition.SupportedSizes.Where(size => !string.IsNullOrWhiteSpace(size)).ToArray();
 
             var sizeText = sizes.Length > 0 ? string.Join(" / ", sizes) : "No sizes";
             return $"{price}\n{sizeText}";
+        }
+
+        private static string ResolveProjectRootPath()
+        {
+            try
+            {
+                var dataDirectory = Directory.GetParent(Application.dataPath);
+                return dataDirectory?.FullName ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string CombineProjectRelative(string rootPath, params string[] segments)
+        {
+            if (string.IsNullOrWhiteSpace(rootPath))
+            {
+                return null;
+            }
+
+            var combinedPath = rootPath;
+            for (var index = 0; index < segments.Length; index++)
+            {
+                if (string.IsNullOrWhiteSpace(segments[index]))
+                {
+                    continue;
+                }
+
+                combinedPath = Path.Combine(combinedPath, segments[index].Trim());
+            }
+
+            return combinedPath;
+        }
+
+        private static void AddLayoutElement(GameObject target, float preferredHeight, float minWidth = -1f, float flexibleWidth = 0f)
+        {
+            var layoutElement = target.GetComponent<LayoutElement>();
+            if (layoutElement == null)
+            {
+                layoutElement = target.AddComponent<LayoutElement>();
+            }
+
+            layoutElement.preferredHeight = preferredHeight;
+            if (minWidth >= 0f)
+            {
+                layoutElement.minWidth = minWidth;
+            }
+
+            layoutElement.flexibleWidth = flexibleWidth;
         }
 
         private static void ClearChildren(RectTransform root)

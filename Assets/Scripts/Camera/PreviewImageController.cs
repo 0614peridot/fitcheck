@@ -15,7 +15,8 @@ namespace FitCheck.CameraSystem
 
     public sealed class PreviewImageController : MonoBehaviour
     {
-        [SerializeField] private string defaultImageFileName = "front-1.jpg";
+        [SerializeField] private string defaultImageFileName = "shirt-1.png";
+        [SerializeField] private string assetsImageFolderName = "Assets/Images/Clothes";
         [SerializeField] private string developmentFallbackFolderName = "fitcheck_test_image";
         [SerializeField] private string developmentFallbackFileName = "front-1.jpg";
 
@@ -144,9 +145,11 @@ namespace FitCheck.CameraSystem
                 Path.IsPathRooted(normalizedFileName) ? normalizedFileName : null,
                 Path.Combine(Application.streamingAssetsPath, normalizedFileName),
                 CombineProjectRelative(projectRoot, normalizedFileName),
+                CombineProjectRelative(projectRoot, assetsImageFolderName, normalizedFileName),
                 CombineProjectRelative(projectRoot, developmentFallbackFolderName, normalizedFileName),
                 Path.Combine(Application.streamingAssetsPath, fallbackFileName),
                 CombineProjectRelative(projectRoot, fallbackFileName),
+                CombineProjectRelative(projectRoot, assetsImageFolderName, fallbackFileName),
                 CombineProjectRelative(projectRoot, developmentFallbackFolderName, fallbackFileName)
             };
         }

@@ -41,6 +41,7 @@ namespace FitCheck.UI
         private Button retryPreviewButton;
         private Button backButton;
         private PreviewImageController previewImageController;
+        private bool fittingTransitionInProgress;
 
         private void Awake()
         {
@@ -52,16 +53,24 @@ namespace FitCheck.UI
 
         private void Update()
         {
-            if (productBrowsePanel != null && productBrowsePanel.ConsumeStartFittingRequest())
-            {
-                OpenFittingFromBrowse();
-            }
-
+            ProcessStartFittingRequest();
             RefreshPreviewTransform();
+        }
+
+        private void LateUpdate()
+        {
+            ProcessStartFittingRequest();
         }
 
         public void OpenFittingFromBrowse()
         {
+            if (fittingTransitionInProgress || sessionState.LastScreenState == FittingScreenState)
+            {
+                return;
+            }
+
+            fittingTransitionInProgress = true;
+
             var selectedProduct = productBrowsePanel != null ? productBrowsePanel.Product : null;
             if (selectedProduct == null)
             {
@@ -71,6 +80,7 @@ namespace FitCheck.UI
             if (selectedProduct == null)
             {
                 Debug.LogWarning("No product is available for fitting. Returning to browse screen.", this);
+                fittingTransitionInProgress = false;
                 ShowBrowseScreen();
                 return;
             }
@@ -83,11 +93,13 @@ namespace FitCheck.UI
             SetScreenState(false, true, false);
             previewImageController.SetImageFileName(selectedProduct.PreviewImageFileName);
             previewImageController.StartPreview();
+            fittingTransitionInProgress = false;
         }
 
         public void BackToBrowse()
         {
             EnsureFallbackProduct();
+            fittingTransitionInProgress = false;
             sessionState.LastScreenState = BrowseScreenState;
             previewImageController.StopPreview();
             SetScreenState(true, false, false);
@@ -96,6 +108,7 @@ namespace FitCheck.UI
         public void ShowBrowseScreen()
         {
             EnsureFallbackProduct();
+            fittingTransitionInProgress = false;
             sessionState.LastScreenState = BrowseScreenState;
             previewImageController.StopPreview();
             SetScreenState(true, false, false);
@@ -106,6 +119,26 @@ namespace FitCheck.UI
             sessionState.LastScreenState = CartResultScreenState;
             previewImageController.StopPreview();
             SetScreenState(false, false, true);
+        }
+
+        private void ProcessStartFittingRequest()
+        {
+            if (productBrowsePanel == null || fittingTransitionInProgress || sessionState.LastScreenState == FittingScreenState)
+            {
+                return;
+            }
+
+            if (!productBrowsePanel.StartFittingRequested)
+            {
+                return;
+            }
+
+            if (!productBrowsePanel.ConsumeStartFittingRequest())
+            {
+                return;
+            }
+
+            OpenFittingFromBrowse();
         }
 
         private void SetScreenState(bool browseActive, bool fittingActive, bool cartActive)

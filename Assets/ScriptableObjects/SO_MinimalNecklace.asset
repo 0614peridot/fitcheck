@@ -52,6 +52,6 @@ MonoBehaviour:
       value: Upper chest
     - label: Chain Width
       value: 2 mm
-  previewImageFileName: front-1.jpg
+  previewImageFileName: necklace-1.png
   overlayPrefab: {fileID: 0}
   overlaySprite: {fileID: 0}

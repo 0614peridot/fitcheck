@@ -58,6 +58,6 @@ MonoBehaviour:
       value: 47 cm
     - label: Sleeve Length
       value: 22 cm
-  previewImageFileName: front-1.jpg
+  previewImageFileName: shirt-1.png
   overlayPrefab: {fileID: 0}
   overlaySprite: {fileID: 0}
